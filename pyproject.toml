@@ -1,0 +1,36 @@
+[project]
+name = "mmem"
+version = "0.1.0"
+description = "设备维保经验记忆系统：经验的写入、冲突消解、时效失效与证伪闭环"
+requires-python = ">=3.11"
+dependencies = [
+    "psycopg[binary]>=3.2",
+    "pgvector>=0.3",
+    "jsonschema>=4.20",
+    "python-dotenv>=1.0",
+    "httpx>=0.27",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = [
+    "mmem",
+    "mmem.ingest",
+    "mmem.pipeline",
+    "mmem.memory",
+    "mmem.retrieval",
+    "mmem.governance",
+    "mmem.reports",
+    "mmem.eval",
+    "mmem.baselines",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

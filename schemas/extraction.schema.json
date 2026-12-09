@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "extraction",
+  "description": "抽取步骤的输出契约。它同时是给模型做结构化输出的格式定义，和落库前的校验闸门。",
+  "type": "object",
+  "required": ["event_elements", "result_signal", "candidate_facts", "candidate_experiences"],
+  "additionalProperties": false,
+  "properties": {
+    "event_elements": {
+      "type": "object",
+      "required": ["asset_id", "fault_code", "symptom"],
+      "additionalProperties": false,
+      "properties": {
+        "asset_id": { "type": "string", "minLength": 1 },
+        "asset_model": { "type": "string" },
+        "batch": { "type": "string" },
+        "fault_code": { "type": "string", "pattern": "^[A-Z][A-Z0-9-]{1,15}$" },
+        "symptom": { "type": "string", "minLength": 2 }
+      }
+    },
+    "result_signal": {
+      "type": "object",
+      "required": ["closed"],
+      "additionalProperties": false,
+      "properties": {
+        "closed": { "type": "boolean" },
+        "duration_min": { "type": ["integer", "null"], "minimum": 0 },
+        "parts": { "type": "array", "items": { "type": "string" } },
+        "anomaly": { "type": ["string", "null"] }
+      }
+    },
+    "candidate_facts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["subject", "predicate", "object"],
+        "additionalProperties": false,
+        "properties": {
+          "subject": { "type": "string", "minLength": 1 },
+          "predicate": { "type": "string", "minLength": 1 },
+          "object": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "candidate_experiences": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["trigger", "action_sequence", "expected_effect", "outcome"],
+        "additionalProperties": false,
+        "properties": {
+          "trigger": { "$ref": "#/$defs/condition" },
+          "action_sequence": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string", "minLength": 1 }
+          },
+          "expected_effect": { "type": ["string", "null"] },
+          "outcome": { "enum": ["resolved", "unresolved", "rework"] }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "condition": {
+      "description": "可求值条件：只允许结构化谓词，不接受模糊的自然语言。",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["all"],
+          "additionalProperties": false,
+          "properties": {
+            "all": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/condition" } }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["any"],
+          "additionalProperties": false,
+          "properties": {
+            "any": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/condition" } }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["field", "op"],
+          "additionalProperties": false,
+          "properties": {
+            "field": { "type": "string", "minLength": 1 },
+            "op": { "enum": ["eq", "ne", "in", "contains", "exists", "gte", "lte", "prefix"] },
+            "value": {}
+          }
+        }
+      ]
+    }
+  }
+}

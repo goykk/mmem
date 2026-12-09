@@ -1,0 +1,4 @@
+{"task_id":"S01","site":"S3","query":"液压压力不足，保压时持续掉压，油缸无渗漏。","asset_id":"SW-01","asset_model":"X-500","batch":"B2025A","fault_code":"E7701","expected":{"action_key":"clean-valve-screen","closure":true}}
+{"task_id":"S02","site":"S3","query":"压力从 12MPa 掉到 8MPa，重复报警。","asset_id":"SW-01","asset_model":"X-500","batch":"B2025A","fault_code":"E7701","expected":{"action_key":"clean-valve-screen","closure":true}}
+{"task_id":"S03","site":"S3","query":"系统压力建立缓慢，保压不稳定。","asset_id":"SW-01","asset_model":"X-500","batch":"B2025A","fault_code":"E7701","expected":{"action_key":"clean-valve-screen","closure":true}}
+{"task_id":"S04","site":"S3","query":"压力不足报警，油缸密封处无泄漏痕迹。","asset_id":"SW-01","asset_model":"X-500","batch":"B2025A","fault_code":"E7701","expected":{"action_key":"clean-valve-screen","closure":true}}

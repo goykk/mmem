@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: mmem
+          POSTGRES_PASSWORD: mmem
+          POSTGRES_DB: mmem
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U mmem -d mmem"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://mmem:mmem@localhost:5433/mmem
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: 安装依赖
+        run: python -m pip install -e ".[dev]"
+      - name: 等待数据库并建表
+        run: python scripts/init_db.py
+      - name: 单元与集成测试
+        run: python -m pytest tests -q
+      - name: 一条命令复现
+        run: python scripts/bootstrap.py --skip-docker
+      - name: 检查报告产出
+        run: test -s reports/evaluation.md

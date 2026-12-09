@@ -1,0 +1,22 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: mmem-db
+    environment:
+      POSTGRES_USER: mmem
+      POSTGRES_PASSWORD: mmem
+      POSTGRES_DB: mmem
+    ports:
+      # 本机 5432 常被系统自带的 PostgreSQL 占用，这里固定映射到 5433
+      - "5433:5432"
+    volumes:
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+      - mmem-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mmem -d mmem"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  mmem-pgdata:

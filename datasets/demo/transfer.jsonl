@@ -1,0 +1,12 @@
+{"task_id":"T01","site":"S1","query":"液压压力从 12MPa 掉到 7MPa，保压时压力持续下降，油缸附近有油迹。","asset_id":"CNC-01","asset_model":"X-200","batch":"B2024Q3","fault_code":"E1042","expected":{"action_key":"replace-seal-kit","closure":true}}
+{"task_id":"T02","site":"S1","query":"液压系统压力不足，保压 5 分钟掉压明显。","asset_id":"CNC-02","asset_model":"X-200","batch":"B2024Q3","fault_code":"E1042","expected":{"action_key":"replace-seal-kit","closure":true}}
+{"task_id":"T03","site":"S1","query":"压力建立不起来，油缸处有轻微渗油。","asset_id":"CNC-01","asset_model":"X-200","batch":"B2024Q3","fault_code":"E1042","expected":{"action_key":"replace-seal-kit","closure":true}}
+{"task_id":"T04","site":"S1","query":"保压不合格，压力缓慢下降。","asset_id":"CNC-02","asset_model":"X-200","batch":"B2024Q3","fault_code":"E1042","expected":{"action_key":"replace-seal-kit","closure":true}}
+{"task_id":"T05","site":"S2","query":"液压压力不足报警，压力 8MPa 上不去。","asset_id":"CNC-03","asset_model":"X-300","batch":"B2025Q1","fault_code":"E1042","expected":{"action_key":"clean-valve-screen","closure":true}}
+{"task_id":"T06","site":"S2","query":"压力不足，保压掉压，油缸无渗漏。","asset_id":"CNC-03","asset_model":"X-300","batch":"B2025Q1","fault_code":"E1042","expected":{"action_key":"clean-valve-screen","closure":true}}
+{"task_id":"T07","site":"S2","query":"系统压力波动并逐渐下降，重复报警。","asset_id":"CNC-03","asset_model":"X-300","batch":"B2025Q1","fault_code":"E1042","expected":{"action_key":"clean-valve-screen","closure":true}}
+{"task_id":"T08","site":"S1","query":"主轴高速运转有周期性异响，转速越高越明显。","asset_id":"CNC-01","asset_model":"X-200","batch":"B2024Q3","fault_code":"E2210","expected":{"action_key":"replace-bearing","closure":true}}
+{"task_id":"T09","site":"S2","query":"主轴异响并伴随振动值升高。","asset_id":"CNC-03","asset_model":"X-300","batch":"B2025Q1","fault_code":"E2210","expected":{"action_key":"replace-bearing","closure":true}}
+{"task_id":"T10","site":"S1","query":"主轴有异响，疑似轴承问题。","asset_id":"CNC-02","asset_model":"X-200","batch":"B2024Q3","fault_code":"E2210","expected":{"action_key":"replace-bearing","closure":true}}
+{"task_id":"T11","site":"S1","query":"冷却液温度 41℃，高于正常范围。","asset_id":"CNC-01","asset_model":"X-200","batch":"B2024Q3","fault_code":"E3055","expected":{"action_key":"clean-heat-exchanger","closure":true}}
+{"task_id":"T12","site":"S2","query":"冷却液温度偏高并报警，未见泄漏。","asset_id":"CNC-03","asset_model":"X-300","batch":"B2025Q1","fault_code":"E3055","expected":{"action_key":"clean-heat-exchanger","closure":true}}

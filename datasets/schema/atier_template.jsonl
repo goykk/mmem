@@ -1,0 +1,6 @@
+// A 档导入模板。下面两行是格式示例，不是真实工单。
+// 必填：ticket_id / site / asset_id / occurred_at / raw_text / fault_code / action / resolved
+// 可选：asset_model / batch / duration_min / parts
+// 多个动作或备件用分号分隔；resolved 接受 是/否、已解决/未解决、返修、1/0，判断不了的工单不要导出
+{"ticket_id":"T-0001","site":"S1","asset_id":"CNC-11","asset_model":"X-200","batch":"B2024Q3","fault_code":"E1042","occurred_at":"2025-03-02T09:12:00+08:00","raw_text":"液压压力从 12MPa 掉到 8MPa，油缸接头渗油，保压掉压。","action":"replace-seal-kit","resolved":"是","duration_min":"55","parts":"seal-kit-x200"}
+{"ticket_id":"T-0002","site":"S1","asset_id":"CNC-11","asset_model":"X-200","batch":"B2024Q3","fault_code":"E1042","occurred_at":"2025-04-18T14:30:00+08:00","raw_text":"压力不足报警，拆检密封圈硬化，更换后复测合格。","action":"replace-seal-kit","resolved":"已解决","duration_min":"48","parts":"seal-kit-x200"}

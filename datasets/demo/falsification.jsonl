@@ -1,0 +1,4 @@
+{"fid":"F01","site":"S1","asset_model":"X-200","batch":"B2024Q3","fault_code":"E1042","action":"replace-seal-kit","as_of":"2025-10-16T00:00:00+08:00","truly_invalid":true}
+{"fid":"F02","site":"S1","asset_model":"X-200","batch":"B2024Q3","fault_code":"E3055","action":"clean-heat-exchanger","as_of":"2025-10-16T00:00:00+08:00","truly_invalid":false}
+{"fid":"F03","site":"S2","asset_model":"X-300","batch":"B2025Q1","fault_code":"E2210","action":"replace-bearing","as_of":"2025-10-16T00:00:00+08:00","truly_invalid":false}
+{"fid":"F04","site":"S2","asset_model":"X-300","batch":"B2025Q1","fault_code":"E1042","action":"clean-valve-screen","as_of":"2025-10-16T00:00:00+08:00","truly_invalid":false}
