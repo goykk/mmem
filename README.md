@@ -83,7 +83,7 @@ python scripts/run_pipeline.py            # 抽取 → 对齐 → 候选 → 冲
 python scripts/detect_changes.py          # 行为断点检测 + 批量置失效
 python scripts/search.py --site S2 --asset-model X-300 --batch B2025Q1 --fault-code E1042
                                           # 检索：三档候选 + 证据链
-python scripts/ask.py --asset-model X-300 --batch B2025Q1 --fault-code E1042 \
+python scripts/ask.py --site S2 --asset-model X-300 --batch B2025Q1 --fault-code E1042 \
     --as-of 2025-05-01T00:00:00+08:00     # 问"当时该用哪个做法"
 python scripts/report.py summary --site S1 # 站点概览（服务经理视角）
 python scripts/report.py export --site S1 --out reports/experiences_S1.csv
@@ -114,9 +114,9 @@ python -m pip install "psycopg[binary]" pgvector python-dotenv httpx pytest
 python scripts/search.py --site S2 --asset-model X-300 --batch B2025Q1 --fault-code E1042
 
 # 2. 同一个问题换时间点，答案翻转（双时间）
-python scripts/ask.py --asset-model X-300 --batch B2025Q1 --fault-code E1042 \
+python scripts/ask.py --site S2 --asset-model X-300 --batch B2025Q1 --fault-code E1042 \
     --as-of 2025-03-01T00:00:00+08:00
-python scripts/ask.py --asset-model X-300 --batch B2025Q1 --fault-code E1042 \
+python scripts/ask.py --site S2 --asset-model X-300 --batch B2025Q1 --fault-code E1042 \
     --as-of 2025-05-01T00:00:00+08:00
 
 # 3. 跨站点检索被隔离

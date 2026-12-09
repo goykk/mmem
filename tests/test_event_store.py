@@ -103,3 +103,20 @@ def test_redaction_cannot_be_used_to_rewrite_history(conn):
     with pytest.raises(psycopg.errors.RestrictViolation, match="EVENT_REDACTION_NOOP"):
         conn.execute("update event set redacted_at = now() where event_id = %s", (event_id,))
     conn.rollback()
+
+
+def test_redaction_cannot_change_immutable_columns(conn):
+    """同一条脱敏 UPDATE 也不能顺手改站点、时间或幂等键。"""
+    ensure_tenant(conn, TENANT)
+    event_id = append_event(conn, _event(f"red-col-{uuid.uuid4()}"), actor="pytest")
+    with pytest.raises(psycopg.errors.RestrictViolation, match="EVENT_APPEND_ONLY"):
+        conn.execute(
+            """
+            update event
+            set raw_text = '[内容已按删除请求脱敏]', structured = '{}'::jsonb,
+                outcome = '{}'::jsonb, redacted_at = now(), site_id = 'S8'
+            where event_id = %s
+            """,
+            (event_id,),
+        )
+    conn.rollback()

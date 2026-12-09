@@ -13,6 +13,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from mmem.db import session  # noqa: E402
+from mmem.governance.authz import (  # noqa: E402
+    ROLES,
+    PermissionDenied,
+    Principal,
+    ScopeViolation,
+    require,
+)
 from mmem.memory.temporal import resolve_at  # noqa: E402
 
 STATUS_LABEL = {
@@ -26,6 +33,9 @@ STATUS_LABEL = {
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--tenant", default="demo")
+    parser.add_argument("--site", required=True, help="站点作用域，与检索入口保持一致")
+    parser.add_argument("--role", default="engineer", choices=list(ROLES))
+    parser.add_argument("--actor", default=None)
     parser.add_argument("--asset-model", required=True)
     parser.add_argument("--batch", required=True)
     parser.add_argument("--fault-code", required=True)
@@ -39,14 +49,34 @@ def main() -> int:
         "fault_code": args.fault_code,
     }
 
-    with session() as conn:
-        hits = resolve_at(conn, tenant_id=args.tenant, context=context, as_of=as_of)
+    try:
+        with session() as conn:
+            principal = Principal(
+                tenant_id=args.tenant,
+                site_id=args.site,
+                actor=args.actor or args.role,
+                role=args.role,
+            )
+            require(conn, principal, "search")
+            hits = resolve_at(
+                conn,
+                tenant_id=principal.tenant_id,
+                context=context,
+                as_of=as_of,
+                site_id=principal.site_id,
+            )
+    except (PermissionDenied, ScopeViolation) as exc:
+        print(f"拒绝：{exc}")
+        return 2
 
     if not hits:
         print(f"{as_of.date()} 时点上没有可用的经验（可能尚未发生，或已被取代）。")
         return 0
 
-    print(f"条件：{args.asset_model} / {args.batch} / {args.fault_code}　问：{as_of.date()}")
+    print(
+        f"条件：{args.asset_model} / {args.batch} / {args.fault_code}　"
+        f"站点 {args.site}　问：{as_of.date()}"
+    )
     for hit in hits:
         actions = " → ".join(hit.action_sequence)
         window = f"{hit.valid_from:%Y-%m-%d} 起"

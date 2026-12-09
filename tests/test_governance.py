@@ -114,15 +114,23 @@ def test_search_only_returns_own_site(conn):
 # ------------------------------------------------------------------ 删除链路
 
 
-def _append(conn, key: str) -> str:
+def _append(
+    conn,
+    key: str,
+    *,
+    tenant: str = TENANT,
+    site: str = SITE,
+    day: int = 1,
+    resolved: bool = True,
+) -> str:
     return str(
         append_event(
             conn,
             EventInput(
-                tenant_id=TENANT,
-                site_id=SITE,
+                tenant_id=tenant,
+                site_id=site,
                 asset_id="GV-01",
-                occurred_at=datetime(2025, 5, 1, tzinfo=timezone.utc),
+                occurred_at=datetime(2025, 5, day, tzinfo=timezone.utc),
                 raw_text="压力不足，更换密封组件后正常。",
                 structured={
                     "asset_model": "X-200",
@@ -130,7 +138,7 @@ def _append(conn, key: str) -> str:
                     "fault_code": "E1042",
                     "actions": ["replace-seal-kit"],
                 },
-                outcome={"resolved": True, "duration_min": 30, "parts": []},
+                outcome={"resolved": resolved, "duration_min": 30, "parts": []},
                 idempotency_key=key,
             ),
             actor="pytest",
@@ -179,6 +187,51 @@ def test_purge_is_scoped_to_site(conn):
             conn, _principal(ADMIN, site="S2"), event_id=event_id, reason="越界删除"
         )
     conn.rollback()
+
+
+def test_purge_removes_update_path_evidence(conn):
+    """更新路径的证据挂在别的经验上，删除时必须显式清理并重算置信度。"""
+    from mmem.pipeline.runner import PipelineRunner
+
+    tenant = f"test_purge_upd_{uuid.uuid4().hex[:8]}"
+    ensure_tenant(conn, tenant)
+
+    _append(conn, f"upd-a-{uuid.uuid4()}", tenant=tenant, day=1, resolved=True)
+    PipelineRunner(conn, tenant).run_all()
+    event_b = _append(conn, f"upd-b-{uuid.uuid4()}", tenant=tenant, day=2, resolved=False)
+    PipelineRunner(conn, tenant).run_all()
+
+    experience_id = conn.execute(
+        "select experience_id::text from experience where tenant_id = %s", (tenant,)
+    ).fetchone()[0]
+    assert (
+        conn.execute(
+            "select count(*) from experience_outcome where event_id = %s::uuid", (event_b,)
+        ).fetchone()[0]
+        == 1
+    )
+
+    report = purge_event(
+        conn,
+        Principal(tenant_id=tenant, site_id=SITE, actor="admin-1", role=ADMIN),
+        event_id=event_b,
+        reason="删除更新证据",
+    )
+
+    assert report.levels["experience_outcome"] >= 1
+    assert (
+        conn.execute(
+            "select count(*) from experience_outcome where event_id = %s::uuid", (event_b,)
+        ).fetchone()[0]
+        == 0
+    ), "更新路径的证据必须显式删除"
+
+    row = conn.execute(
+        "select count(*), max(confidence) from experience where experience_id = %s",
+        (experience_id,),
+    ).fetchone()
+    assert row[0] == 1, "更新路径的经验本体不应被删除"
+    assert float(row[1]) == pytest.approx(0.6, abs=0.001), "删掉失败证据后应按剩余成功重算"
 
 
 # ------------------------------------------------------------------ 裁决

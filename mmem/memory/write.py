@@ -31,15 +31,17 @@ class WriteOutcome:
     arbitrations: list[str] = field(default_factory=list)
 
 
-def _load_live(conn: psycopg.Connection, tenant_id: str) -> list[tuple]:
-    # 数据量还小，直接取全部在效经验逐条比对；条目上万后应改为按字段值预筛。
+def _load_live(conn: psycopg.Connection, tenant_id: str, site_id: str) -> list[tuple]:
+    # 数据量还小，直接取本站点在效经验逐条比对；条目上万后应改为按字段值预筛。
+    # 站点必须进过滤条件：不同厂区的同型号设备不该互相取代或判争议。
     return conn.execute(
         """
         select experience_id::text, trigger, action_key, valid_from, status, confidence
         from experience
-        where tenant_id = %s and status in ('active', 'disputed') and valid_to is null
+        where tenant_id = %s and site_id = %s
+          and status in ('active', 'disputed') and valid_to is null
         """,
-        (tenant_id,),
+        (tenant_id, site_id),
     ).fetchall()
 
 
@@ -73,7 +75,14 @@ def write_experience(
     if already is not None:
         return WriteOutcome(decision=NOOP, experience_id=already[0])
 
-    live = _load_live(conn, tenant_id)
+    site_row = conn.execute(
+        "select site_id from event where event_id = %s::uuid", (event_id,)
+    ).fetchone()
+    if site_row is None:
+        raise ValueError(f"事件不存在: {event_id}")
+    site_id = site_row[0]
+
+    live = _load_live(conn, tenant_id, site_id)
 
     updates: list[str] = []
     supersedes: list[str] = []
@@ -108,10 +117,6 @@ def write_experience(
     # 不再新建版本，否则同一条件会并存两条 active 记录，检索时会重复推荐。
     target = updates[0] if updates else None
     experience_id = str(uuid.uuid5(_NS, f"experience:{event_id}"))
-    site_row = conn.execute(
-        "select site_id from event where event_id = %s::uuid", (event_id,)
-    ).fetchone()
-    site_id = site_row[0] if site_row else ""
     if target is None:
         conn.execute(
             """
@@ -225,13 +230,14 @@ def _append_evidence(
         """,
         (experience_id, event_id, draft.outcome, occurred_at),
     )
-    _refresh_confidence(conn, experience_id)
+    refresh_confidence(conn, experience_id)
 
 
-def _refresh_confidence(conn: psycopg.Connection, experience_id: str) -> None:
-    """置信度由证据集推导，每次追加证据后重算，不让人手改。
+def refresh_confidence(conn: psycopg.Connection, experience_id: str) -> None:
+    """置信度由证据集推导，每次追加或删除证据后重算，不让人手改。
 
     证据按时间加权：同一条经验的旧成功会被新失败挤下去，这是"证伪"能真正生效的地方。
+    证据被删空时回到先验 0.5——没有证据就不该留下旧的正面或负面判断。
     """
     row = conn.execute(
         "select decay_class from experience where experience_id = %s", (experience_id,)
@@ -245,6 +251,10 @@ def _refresh_confidence(conn: psycopg.Connection, experience_id: str) -> None:
         (experience_id,),
     ).fetchall()
     if not outcomes:
+        conn.execute(
+            "update experience set confidence = %s where experience_id = %s",
+            (confidence.PRIOR_BASELINE, experience_id),
+        )
         return
 
     # 基准时间取最新一条证据，而不是当前时钟：否则同一条历史工单在不同日子重放

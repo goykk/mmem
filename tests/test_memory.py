@@ -6,9 +6,12 @@ from datetime import datetime, timezone
 import pytest
 
 from mmem.db import apply_schema, session, wait_for_db
+from mmem.governance.authz import ENGINEER, Principal
 from mmem.ingest.events import EventInput, append_event, ensure_tenant
 from mmem.memory.temporal import resolve_at
+from mmem.pipeline.align import entity_id_for
 from mmem.pipeline.runner import PipelineRunner
+from mmem.retrieval.service import search
 
 TENANT = f"test_mem_{uuid.uuid4().hex[:8]}"
 
@@ -55,6 +58,18 @@ def scenario() -> str:
 
 @pytest.fixture
 def conn():
+    with session() as c:
+        yield c
+
+
+@pytest.fixture
+def fresh_conn():
+    """独立建表的连接，供不依赖模块级场景的回归测试使用。"""
+    try:
+        wait_for_db(timeout_s=5)
+    except Exception:
+        pytest.skip("数据库未就绪，跳过写入回归测试")
+    apply_schema()
     with session() as c:
         yield c
 
@@ -137,3 +152,131 @@ def test_audit_carries_rule_hit(scenario, conn):
         (TENANT,),
     ).fetchone()[0]
     assert hits >= 3
+
+
+def _append_site(conn, tenant: str, site: str, day: int, action: str, resolved: bool) -> None:
+    append_event(
+        conn,
+        EventInput(
+            tenant_id=tenant,
+            site_id=site,
+            asset_id=f"{site}-01",
+            occurred_at=datetime(2025, 7, day, 9, 0, tzinfo=timezone.utc),
+            raw_text=f"压力不足，按 {action} 处置",
+            structured={
+                "asset_model": "X-910",
+                "batch": "B91",
+                "fault_code": "E9101",
+                "actions": [action],
+            },
+            outcome={"resolved": resolved, "duration_min": 30, "parts": []},
+            idempotency_key=f"{tenant}-{site}-{day}",
+        ),
+        actor="pytest",
+    )
+
+
+def test_conflict_is_scoped_to_site(fresh_conn):
+    """同条件跨站点不应互相取代：S2 的新做法不能改写 S1 的经验。"""
+    tenant = f"test_scope_{uuid.uuid4().hex[:8]}"
+    ensure_tenant(fresh_conn, tenant)
+
+    _append_site(fresh_conn, tenant, "S1", 1, "act-old", False)
+    PipelineRunner(fresh_conn, tenant).run_all()
+    _append_site(fresh_conn, tenant, "S2", 2, "act-new", True)
+    PipelineRunner(fresh_conn, tenant).run_all()
+
+    rows = fresh_conn.execute(
+        """
+        select site_id, action_sequence->>0, status from experience
+        where tenant_id = %s order by site_id
+        """,
+        (tenant,),
+    ).fetchall()
+    assert rows == [("S1", "act-old", "active"), ("S2", "act-new", "active")]
+
+    pairs = fresh_conn.execute(
+        "select count(*) from conflict_pair where tenant_id = %s", (tenant,)
+    ).fetchone()[0]
+    assert pairs == 0
+
+
+def test_search_as_of_excludes_later_evidence(fresh_conn):
+    """按过去时间点检索时，之后发生的失败不能计入置信度与证据链。"""
+    tenant = f"test_asof_{uuid.uuid4().hex[:8]}"
+    ensure_tenant(fresh_conn, tenant)
+
+    _append_site(fresh_conn, tenant, "S5", 1, "act-asof", True)
+    PipelineRunner(fresh_conn, tenant).run_all()
+    _append_site(fresh_conn, tenant, "S5", 2, "act-asof", False)
+    PipelineRunner(fresh_conn, tenant).run_all()
+
+    result = search(
+        fresh_conn,
+        principal=Principal(
+            tenant_id=tenant, site_id="S5", actor="pytest", role=ENGINEER
+        ),
+        context={"asset_model": "X-910", "batch": "B91", "fault_code": "E9101"},
+        query_text="压力不足",
+        as_of=datetime(2025, 7, 1, 12, 0, tzinfo=timezone.utc),
+    )
+    candidates = [c for items in result.groups.values() for c in items]
+    assert candidates, "as_of 时点应能看到当时已生效的经验"
+
+    candidate = candidates[0]
+    assert candidate.confidence == pytest.approx(0.6, abs=0.001)
+    assert "1 次成功" in candidate.human_confidence
+    assert "未解决" not in candidate.human_confidence
+    assert len(candidate.evidence_chain) == 1
+    assert candidate.evidence_chain[0].result == "resolved"
+
+
+def test_high_risk_action_is_recognised_through_alias(fresh_conn):
+    """工单写中文别名时，高危动作的惩罚与强制确认不能丢。"""
+    tenant = f"test_risk_{uuid.uuid4().hex[:8]}"
+    ensure_tenant(fresh_conn, tenant)
+    fresh_conn.execute(
+        """
+        insert into entity (
+            entity_id, tenant_id, entity_type, canonical_name, aliases, status, risk_level
+        ) values (%s, %s, 'action', 'replace-bearing', %s, 'confirmed', 'high')
+        """,
+        (entity_id_for(tenant, "action", "replace-bearing"), tenant, ["更换轴承"]),
+    )
+
+    append_event(
+        fresh_conn,
+        EventInput(
+            tenant_id=tenant,
+            site_id="S7",
+            asset_id="S7-01",
+            occurred_at=datetime(2025, 7, 3, 9, 0, tzinfo=timezone.utc),
+            raw_text="主轴异响，拆检轴承磨损，更换轴承后运转平稳。",
+            structured={
+                "asset_model": "X-911",
+                "batch": "B92",
+                "fault_code": "E9102",
+                "actions": ["更换轴承"],
+            },
+            outcome={"resolved": True, "duration_min": 45, "parts": []},
+            idempotency_key=f"{tenant}-risk",
+        ),
+        actor="pytest",
+    )
+    PipelineRunner(fresh_conn, tenant).run_all()
+
+    result = search(
+        fresh_conn,
+        principal=Principal(
+            tenant_id=tenant, site_id="S7", actor="pytest", role=ENGINEER
+        ),
+        context={"asset_model": "X-911", "batch": "B92", "fault_code": "E9102"},
+        query_text="轴承异响",
+    )
+    candidates = [c for items in result.groups.values() for c in items]
+    assert candidates, "刚写入的经验应能被检索到"
+
+    candidate = candidates[0]
+    assert candidate.risk_high is True, "别名必须能命中高危动作"
+    assert candidate.penalty == 0.15
+    assert candidate.needs_confirmation is True

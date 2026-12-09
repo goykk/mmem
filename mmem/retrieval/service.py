@@ -16,6 +16,7 @@ import psycopg
 from ..eval.embed import Embedder, default_embedder, to_pg_vector
 from ..governance.authz import Principal, require
 from ..memory import confidence, decay
+from ..pipeline.align import normalize
 from . import scoring
 from .contract import (
     TIER_DIRECT,
@@ -78,15 +79,25 @@ class SearchResult:
 
 
 def _risk_map(conn: psycopg.Connection, tenant_id: str) -> dict[str, str]:
+    """动作规范名与别名都建键：工单里写的是哪种，风险等级都得认得出来。"""
     rows = conn.execute(
-        "select canonical_name, risk_level from entity where tenant_id = %s and entity_type = 'action'",
+        """
+        select canonical_name, aliases, risk_level
+        from entity
+        where tenant_id = %s and entity_type = 'action'
+        """,
         (tenant_id,),
     ).fetchall()
-    return {row[0]: row[1] for row in rows}
+    risks: dict[str, str] = {}
+    for canonical, aliases, level in rows:
+        risks[canonical] = level
+        for alias in aliases or []:
+            risks[alias] = level
+    return risks
 
 
 def _evidence_chains(
-    conn: psycopg.Connection, experience_ids: list[str]
+    conn: psycopg.Connection, experience_ids: list[str], as_of: datetime
 ) -> dict[str, tuple[Evidence, ...]]:
     if not experience_ids:
         return {}
@@ -97,9 +108,10 @@ def _evidence_chains(
         from experience_outcome o
         join event e on e.event_id = o.event_id
         where o.experience_id = any(%s::uuid[])
+          and o.occurred_at <= %s
         order by o.occurred_at desc
         """,
-        (experience_ids,),
+        (experience_ids, as_of),
     ).fetchall()
 
     chains: dict[str, list[Evidence]] = {}
@@ -164,12 +176,14 @@ def search(
                    count(*) filter (where result in ('unresolved', 'rework')) as failure,
                    max(occurred_at) as last_at
             from experience_outcome
+            where occurred_at <= %s
             group by experience_id
         ) o on o.experience_id = e.experience_id
         left join (
             select o2.experience_id, max(1 - (c.embedding <=> %s::vector)) as sim
             from experience_outcome o2
             join doc_chunk c on c.event_id = o2.event_id
+            where o2.occurred_at <= %s
             group by o2.experience_id
         ) s on s.experience_id = e.experience_id
         where e.tenant_id = %s
@@ -178,12 +192,12 @@ def search(
           and e.valid_from <= %s
           and (e.valid_to is null or e.valid_to > %s)
         """,
-        (vector, tenant_id, site_id, as_of, as_of),
+        (as_of, vector, as_of, tenant_id, site_id, as_of, as_of),
     ).fetchall()
 
     risks = _risk_map(conn, tenant_id)
     opposed_map = _opposing_counts(conn, [row[0] for row in rows])
-    outcomes_by_experience = _outcome_map(conn, tenant_id, site_id)
+    outcomes_by_experience = _outcome_map(conn, tenant_id, site_id, as_of)
 
     scored: list[Candidate] = []
     for (
@@ -207,7 +221,14 @@ def search(
             continue
 
         same_batch = scoring.batch_matched(trigger, context) if use_condition_filter else True
-        risk_level = "high" if any(risks.get(a, "normal") == "high" for a in action_sequence) else "normal"
+        risk_level = (
+            "high"
+            if any(
+                risks.get(normalize("action", action), "normal") == "high"
+                for action in action_sequence
+            )
+            else "normal"
+        )
         reference_at = last_at or valid_from
 
         # 置信度按 as_of 现算：它本来就是"这些证据在多大程度上支持这条经验"，
@@ -269,7 +290,7 @@ def search(
     shown = scored[:top_n]
     folded = max(0, len(scored) - len(shown))
 
-    chains = _evidence_chains(conn, [c.experience_id for c in shown])
+    chains = _evidence_chains(conn, [c.experience_id for c in shown], as_of)
     shown = [replace(c, evidence_chain=chains.get(c.experience_id, ())) for c in shown]
 
     groups: dict[str, list[Candidate]] = {tier: [] for tier in TIER_ORDER}
@@ -297,7 +318,7 @@ def search(
 
 
 def _outcome_map(
-    conn: psycopg.Connection, tenant_id: str, site_id: str
+    conn: psycopg.Connection, tenant_id: str, site_id: str, as_of: datetime
 ) -> dict[str, list[tuple[str, datetime]]]:
     rows = conn.execute(
         """
@@ -305,8 +326,9 @@ def _outcome_map(
         from experience_outcome o
         join experience e on e.experience_id = o.experience_id
         where e.tenant_id = %s and e.site_id = %s
+          and o.occurred_at <= %s
         """,
-        (tenant_id, site_id),
+        (tenant_id, site_id, as_of),
     ).fetchall()
     grouped: dict[str, list[tuple[str, datetime]]] = {}
     for experience_id, result, occurred_at in rows:

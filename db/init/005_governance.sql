@@ -32,6 +32,19 @@ begin
             raise exception 'EVENT_REDACTION_NOOP: 标记了脱敏但内容未改写'
                 using errcode = 'restrict_violation';
         end if;
+
+        -- 脱敏只允许改写内容三列；站点、时间、设备、幂等键等仍属不可变列，
+        -- 不能借这一次 UPDATE 顺带修订。
+        if (new.event_id, new.tenant_id, new.site_id, new.asset_id, new.occurred_at,
+            new.recorded_at, new.source, new.idempotency_key, new.content_hash)
+           is distinct from
+           (old.event_id, old.tenant_id, old.site_id, old.asset_id, old.occurred_at,
+            old.recorded_at, old.source, old.idempotency_key, old.content_hash)
+        then
+            raise exception 'EVENT_APPEND_ONLY: 脱敏只能改写内容列，不可修改站点、时间、设备或幂等键'
+                using errcode = 'restrict_violation';
+        end if;
+
         return new;
     end if;
 

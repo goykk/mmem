@@ -172,7 +172,7 @@ def site_summary(conn: psycopg.Connection, principal: Principal) -> SiteSummary:
         )
     )
 
-    # review_queue 没有 site_id，只能顺着 ref_id 回到经验或事件判断归属；
+    # review_queue 没有 site_id，只能顺着 ref_id 回到经验、事件或变更信号判断归属；
     # 挂不到站点上的条目（如实体候选）不计入站点报表。
     review_open = _count_by(
         conn,
@@ -191,10 +191,18 @@ def site_summary(conn: psycopg.Connection, principal: Principal) -> SiteSummary:
                   where ev.event_id::text = q.ref_id
                     and ev.tenant_id = %s and ev.site_id = %s
               )
+              or (
+                  q.ref_type = 'change_signal'
+                  and exists (
+                      select 1 from change_signal cs
+                      where cs.signal_id::text = q.ref_id
+                        and cs.tenant_id = %s and cs.site_id = %s
+                  )
+              )
           )
         group by q.kind
         """,
-        (tenant, tenant, site, tenant, site),
+        (tenant, tenant, site, tenant, site, tenant, site),
     )
 
     change_signals = {status: 0 for status in SIGNAL_STATUSES}

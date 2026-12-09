@@ -134,6 +134,34 @@ def test_admin_export_jsonl_keeps_same_columns(ctx, tmp_path):
     assert set(json.loads(lines[0])) == set(EXPORT_COLUMNS)
 
 
+def test_summary_counts_change_review(ctx):
+    """变更复核的引用是变更信号 ID，也必须计入站点待复核。"""
+    conn, tenant = ctx
+    signal_id = conn.execute(
+        """
+        insert into change_signal (
+            tenant_id, site_id, asset_model, fault_code, action_key,
+            change_at, successes_before, failures_after, status, affected
+        ) values (%s, 'S1', 'X-200', 'E1042', 'action:test', %s, 2, 2, 'applied', 1)
+        returning signal_id
+        """,
+        (tenant, datetime(2025, 6, 1, tzinfo=timezone.utc)),
+    ).fetchone()[0]
+    conn.execute(
+        """
+        insert into review_queue (tenant_id, kind, ref_type, ref_id, reason, payload)
+        values (%s, 'change_review', 'change_signal', %s, '测试变更复核', '{}'::jsonb)
+        """,
+        (tenant, str(signal_id)),
+    )
+
+    summary = site_summary(conn, _principal(MANAGER, tenant, "S1"))
+    assert summary.review_open.get("change_review") == 1
+
+    other = site_summary(conn, _principal(MANAGER, tenant, "S2"))
+    assert other.review_open.get("change_review", 0) == 0, "变更复核只归属信号所在站点"
+
+
 def test_experience_filter_and_unknown_status(ctx):
     conn, tenant = ctx
     manager = _principal(MANAGER, tenant, "S1")

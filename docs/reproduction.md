@@ -105,9 +105,9 @@ S1 同一条件返回「没有符合条件的经验」。站点隔离按预期�
 ### 2. 双时间问答
 
 ```bash
-python scripts/ask.py --asset-model X-300 --batch B2025Q1 --fault-code E1042 \
+python scripts/ask.py --site S2 --asset-model X-300 --batch B2025Q1 --fault-code E1042 \
     --as-of 2025-03-01T00:00:00+08:00
-python scripts/ask.py --asset-model X-300 --batch B2025Q1 --fault-code E1042 \
+python scripts/ask.py --site S2 --asset-model X-300 --batch B2025Q1 --fault-code E1042 \
     --as-of 2025-05-01T00:00:00+08:00
 ```
 

@@ -16,6 +16,7 @@ from typing import Any
 import psycopg
 
 from ..ingest.events import record_audit
+from ..memory.write import refresh_confidence
 from .authz import Principal, guard_scope, require
 
 REDACTED_TEXT = "[内容已按删除请求脱敏]"
@@ -76,6 +77,15 @@ def purge_event(
             "select extraction_id::text from extraction where event_id = %s::uuid", (event_id,)
         ).fetchall()
     ]
+    # 这张工单作为证据挂在哪条经验上：更新路径不新建经验，证据挂在别的经验下，
+    # 这些行不会随下面删除来源经验而级联消失。
+    attached_ids = [
+        r[0]
+        for r in conn.execute(
+            "select distinct experience_id::text from experience_outcome where event_id = %s::uuid",
+            (event_id,),
+        ).fetchall()
+    ]
 
     if experience_ids:
         levels["conflict_pair"] = conn.execute(
@@ -94,6 +104,14 @@ def purge_event(
     levels["experience"] = conn.execute(
         "delete from experience where source_event_id = %s::uuid", (event_id,)
     ).rowcount
+
+    # 存活经验上仍挂着本事件的证据，必须显式删除并重算置信度；
+    # 只靠经验级联会让已脱敏的工单继续参与推荐。
+    levels["experience_outcome"] += conn.execute(
+        "delete from experience_outcome where event_id = %s::uuid", (event_id,)
+    ).rowcount
+    for attached_id in attached_ids:
+        refresh_confidence(conn, attached_id)
 
     levels["candidate_match"] = (
         conn.execute(
