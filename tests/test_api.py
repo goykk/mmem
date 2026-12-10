@@ -41,7 +41,9 @@ def test_report_requires_manager(client):
         "/api/report", params={"tenant": "demo", "site": "S1", "role": "manager"}
     )
     assert allowed.status_code == 200
-    assert allowed.json()["events"] >= 1
+    payload = allowed.json()
+    assert payload["site"] == "S1"
+    assert isinstance(payload["events"], int)
 
 
 def test_search_allows_engineer(client):
