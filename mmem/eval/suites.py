@@ -11,6 +11,7 @@ from datetime import datetime
 
 import psycopg
 
+from ..governance.authz import ENGINEER, Principal
 from ..memory.change import trigger_fields
 from ..memory.confidence import PRIOR_BASELINE, from_weighted_outcomes
 from ..memory.decay import DEFAULT_CLASS, weight as decay_weight
@@ -101,16 +102,18 @@ def run_temporal(
     rows: list[dict] = []
     for question in questions:
         as_of = datetime.fromisoformat(question.as_of)
+        principal = Principal(
+            tenant_id=tenant_id, site_id=question.site, actor="eval", role=ENGINEER
+        )
         found = resolve_at(
             conn,
-            tenant_id=tenant_id,
+            principal=principal,
             context={
                 "asset_model": question.asset_model,
                 "batch": question.batch,
                 "fault_code": question.fault_code,
             },
             as_of=as_of,
-            site_id=question.site,
         )
         predicted = found[0].action_sequence[0] if found and found[0].action_sequence else None
         hit = predicted == question.expected

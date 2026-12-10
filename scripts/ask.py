@@ -18,7 +18,6 @@ from mmem.governance.authz import (  # noqa: E402
     PermissionDenied,
     Principal,
     ScopeViolation,
-    require,
 )
 from mmem.memory.temporal import resolve_at  # noqa: E402
 
@@ -57,14 +56,7 @@ def main() -> int:
                 actor=args.actor or args.role,
                 role=args.role,
             )
-            require(conn, principal, "search")
-            hits = resolve_at(
-                conn,
-                tenant_id=principal.tenant_id,
-                context=context,
-                as_of=as_of,
-                site_id=principal.site_id,
-            )
+            hits = resolve_at(conn, principal=principal, context=context, as_of=as_of)
     except (PermissionDenied, ScopeViolation) as exc:
         print(f"拒绝：{exc}")
         return 2

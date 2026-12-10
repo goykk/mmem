@@ -12,6 +12,7 @@ from typing import Any
 
 import psycopg
 
+from ..governance.authz import Principal, require
 from ..pipeline.conditions import ConditionError, evaluate
 
 
@@ -30,10 +31,9 @@ class Hit:
 def resolve_at(
     conn: psycopg.Connection,
     *,
-    tenant_id: str,
+    principal: Principal,
     context: dict[str, Any],
     as_of: datetime,
-    site_id: str | None = None,
 ) -> list[Hit]:
     """取 as_of 时刻在效的经验。
 
@@ -41,20 +41,24 @@ def resolve_at(
     取代，不代表它在被取代之前的那段时间里不成立。用 status 过滤会把"当时该信什么"
     答错——这正是双时间必须分开存的原因。
     过滤分两层：先由数据库按有效区间筛选，再在 Python 里求值适用条件。
+
+    权限与作用域在这一层强制：调用方必须给出 Principal，站点取自主体的 site_id，
+    不再提供"租户级"查询，避免新入口漏掉检查。
     """
+    require(conn, principal, "search")
     rows = conn.execute(
         """
         select experience_id::text, trigger, action_key, action_sequence, status,
                confidence, valid_from, valid_to
         from experience
         where tenant_id = %s
-          and (%s::text is null or site_id = %s::text)
+          and site_id = %s
           and status <> 'retracted'
           and valid_from <= %s
           and (valid_to is null or valid_to > %s)
         order by confidence desc, valid_from desc
         """,
-        (tenant_id, site_id, site_id, as_of, as_of),
+        (principal.tenant_id, principal.site_id, as_of, as_of),
     ).fetchall()
 
     hits: list[Hit] = []

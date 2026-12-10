@@ -102,8 +102,22 @@ python scripts/run_eval.py --baselines B0,B1   # 仅跑基线
 不装包直接跑也行（仓库根目录即可导入 `mmem`）：
 
 ```bash
-python -m pip install "psycopg[binary]" pgvector python-dotenv httpx pytest
+python -m pip install "psycopg[binary]" pgvector python-dotenv httpx pytest fastapi uvicorn
 ```
+
+## 可选：本地 Web 界面
+
+不装前端工具链，一个进程起三个只读页面：
+
+```bash
+python scripts/serve.py        # http://127.0.0.1:8000
+```
+
+检索、双时间问答、站点报表。角色下拉会按标签页自动切换（检索/问答用 engineer，
+报表用 manager），越权仍由后端拒绝；页面不提供写入或删除入口。
+
+页面没有登录：角色、租户、站点都由请求方声明，只适合本机演示。默认只绑定
+`127.0.0.1`，绑定非回环地址必须显式加 `--allow-remote`，且应在反向代理层补认证。
 
 ## 三分钟演示路径
 
@@ -157,6 +171,8 @@ mmem/retrieval/scoring.py      六项打分与半衰期
 mmem/retrieval/contract.py     分档规则、人话置信度、确认要求
 mmem/retrieval/service.py      硬过滤 → 评分 → 分档输出
 mmem/reports/service.py        站点概览与经验明细导出
+mmem/api/app.py               最小 Web API（检索 / 问答 / 报表）
+mmem/api/static/index.html    单页前端
 mmem/governance/authz.py       角色权限矩阵与租户/站点作用域
 mmem/governance/deletion.py    全链路删除与不可逆脱敏
 mmem/governance/injection.py   提示注入剥离与定界

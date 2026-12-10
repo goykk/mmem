@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>设备维保经验记忆系统</title>
+<style>
+  :root {
+    --bg: #f5f7fa;
+    --card: #ffffff;
+    --ink: #1b2430;
+    --muted: #6b7684;
+    --line: #e2e7ee;
+    --accent: #2b6cb0;
+    --accent-weak: #e8f0fa;
+    --warn: #b45309;
+    --warn-weak: #fdf1e3;
+    --danger: #b91c1c;
+    --danger-weak: #fdecec;
+    --ok: #15803d;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 15px/1.6 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  }
+  header {
+    padding: 28px 24px 18px;
+    border-bottom: 1px solid var(--line);
+    background: var(--card);
+  }
+  header h1 { margin: 0; font-size: 22px; letter-spacing: .2px; }
+  header p { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
+  #health { font-size: 12px; }
+  #health.ok { color: var(--ok); }
+  #health.bad { color: var(--danger); }
+  main { max-width: 1080px; margin: 0 auto; padding: 20px 24px 56px; }
+  .config {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 14px 16px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+  }
+  .field { display: flex; flex-direction: column; gap: 4px; min-width: 120px; }
+  .field.grow { flex: 1; }
+  .field label { font-size: 12px; color: var(--muted); }
+  input, select, button { font: inherit; }
+  input, select {
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: #fff;
+    color: var(--ink);
+  }
+  input:focus, select:focus { outline: 2px solid var(--accent-weak); border-color: var(--accent); }
+  .tabs { display: flex; gap: 6px; margin: 20px 0 14px; }
+  .tab {
+    padding: 9px 16px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--card);
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .panel { display: block; }
+  .panel.hidden { display: none; }
+  form.card, .panel > .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 16px;
+  }
+  form.card { margin-bottom: 16px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+  .actions { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+  button.primary {
+    padding: 9px 18px;
+    border: 1px solid var(--accent);
+    border-radius: 7px;
+    background: var(--accent);
+    color: #fff;
+    cursor: pointer;
+  }
+  button.primary:disabled { opacity: .55; cursor: default; }
+  .hint, .muted { color: var(--muted); font-size: 13px; }
+  .tier { margin: 20px 0 10px; font-size: 15px; }
+  .tier .count { margin-left: 8px; color: var(--muted); font-weight: 400; }
+  .card + .card { margin-top: 12px; }
+  .card-head { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+  .card-head strong { font-size: 16px; }
+  .score { font-variant-numeric: tabular-nums; color: var(--accent); font-weight: 600; }
+  .badge {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: var(--accent-weak);
+    color: var(--accent);
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .badge.warn { background: var(--warn-weak); color: var(--warn); }
+  .badge.danger { background: var(--danger-weak); color: var(--danger); }
+  .human { margin: 10px 0 4px; }
+  .metrics { margin: 0; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .evidence { margin: 12px 0 0; padding: 10px 14px; background: #fafbfd; border-radius: 8px; list-style: none; }
+  .evidence li { padding: 6px 0; border-bottom: 1px dashed var(--line); font-size: 13px; }
+  .evidence li:last-child { border-bottom: 0; }
+  .mono { font-variant-numeric: tabular-nums; color: var(--muted); }
+  .note {
+    margin-top: 12px;
+    padding: 9px 12px;
+    background: var(--warn-weak);
+    color: var(--warn);
+    border-radius: 8px;
+    font-size: 13px;
+  }
+  .error {
+    padding: 10px 12px;
+    background: var(--danger-weak);
+    color: var(--danger);
+    border-radius: 8px;
+    font-size: 14px;
+  }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 14px 0; }
+  .stat {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 14px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+  }
+  .stat-label { color: var(--muted); font-size: 12px; }
+  .stat strong { font-size: 26px; font-variant-numeric: tabular-nums; }
+  .stat small { color: var(--muted); font-size: 12px; }
+  .footnote { margin-top: 18px; color: var(--muted); font-size: 12px; }
+  footer { padding: 18px 24px 30px; text-align: center; color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>设备维保经验记忆系统</h1>
+  <p>本地演示：检索候选 · 当时该信什么 · 站点报表　<span id="health">正在检查数据库…</span></p>
+</header>
+
+<main>
+  <section class="config">
+    <div class="field">
+      <label for="tenant">租户</label>
+      <input id="tenant" value="demo" autocomplete="off">
+    </div>
+    <div class="field">
+      <label for="site">站点</label>
+      <input id="site" value="S2" autocomplete="off">
+    </div>
+    <div class="field">
+      <label for="role">角色</label>
+      <select id="role"><option value="engineer">engineer</option></select>
+    </div>
+    <div class="field grow">
+      <label>权限说明</label>
+      <span class="hint">检索/问答需要 engineer、expert 或 admin；报表需要 manager。切换标签页会自动选择有权限的角色。</span>
+    </div>
+  </section>
+
+  <nav class="tabs">
+    <button class="tab active" data-panel="search" type="button">检索候选</button>
+    <button class="tab" data-panel="ask" type="button">当时该信什么</button>
+    <button class="tab" data-panel="report" type="button">站点报表</button>
+  </nav>
+
+  <section id="panel-search" class="panel">
+    <form id="search-form" class="card">
+      <div class="grid">
+        <div class="field"><label for="s-model">设备型号</label><input id="s-model" value="X-300" required></div>
+        <div class="field"><label for="s-batch">批次</label><input id="s-batch" value="B2025Q1"></div>
+        <div class="field"><label for="s-fault">故障码</label><input id="s-fault" value="E1042" required></div>
+        <div class="field"><label for="s-topn">Top-N</label><input id="s-topn" type="number" min="1" max="10" value="3"></div>
+      </div>
+      <div class="grid" style="margin-top:12px">
+        <div class="field grow"><label for="s-query">现象补充（可选）</label><input id="s-query" placeholder="例如：压力不足，保压掉压"></div>
+        <div class="field"><label for="s-asof">时间点（可选，留空为现在）</label><input id="s-asof" placeholder="2025-05-01T00:00:00+08:00"></div>
+      </div>
+      <div class="actions">
+        <button class="primary" type="submit">检索</button>
+        <span class="hint">按型号与故障码硬过滤，批次为软过滤。</span>
+      </div>
+    </form>
+    <div id="search-result"></div>
+  </section>
+
+  <section id="panel-ask" class="panel hidden">
+    <form id="ask-form" class="card">
+      <div class="grid">
+        <div class="field"><label for="a-model">设备型号</label><input id="a-model" value="X-300" required></div>
+        <div class="field"><label for="a-batch">批次</label><input id="a-batch" value="B2025Q1"></div>
+        <div class="field"><label for="a-fault">故障码</label><input id="a-fault" value="E1042" required></div>
+        <div class="field"><label for="a-asof">问的时间点</label><input id="a-asof" value="2025-03-01T00:00:00+08:00" required></div>
+      </div>
+      <div class="actions">
+        <button class="primary" type="submit">查看当时有效的经验</button>
+        <span class="hint">只看有效区间，不看当前状态；被取代的经验在历史区间内仍会返回。</span>
+      </div>
+    </form>
+    <div id="ask-result"></div>
+  </section>
+
+  <section id="panel-report" class="panel hidden">
+    <div class="card">
+      <div class="actions" style="margin-top:0">
+        <button class="primary" id="report-btn" type="button">查看站点报表</button>
+        <span class="hint">报表按当前站点统计；想看更丰富的数据可把站点改为 S1。</span>
+      </div>
+    </div>
+    <div id="report-result"></div>
+  </section>
+</main>
+
+<footer>合成语料 · 离线向量化 · 所有数字仅用于验证链路，不构成效果结论</footer>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const tenantEl = $('tenant');
+const siteEl = $('site');
+const roleEl = $('role');
+
+const STATUS = {active: '在效', disputed: '争议中', superseded: '已被取代', retracted: '已撤回', invalidated: '变更失效'};
+const REVIEW = {extraction_schema: '抽取校验', extraction_failed: '抽取失败', entity_candidate: '实体候选', conflict_arbitration: '冲突仲裁', change_review: '变更复核'};
+const SIGNAL = {detected: '待确认', applied: '已应用', dismissed: '已驳回'};
+const NEED = {search: ['engineer', 'expert', 'admin'], ask: ['engineer', 'expert', 'admin'], report: ['manager']};
+
+const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[ch]));
+const fmt = (value) => value ? String(value).slice(0, 10) : '—';
+const pct = (value) => `${Math.round((value || 0) * 100)}%`;
+
+async function request(url, options = {}) {
+  const res = await fetch(url, options);
+  let data = {};
+  try { data = await res.json(); } catch (err) { /* 非 JSON 响应保持空对象 */ }
+  if (!res.ok) {
+    throw new Error(data.detail || `请求失败（${res.status}）`);
+  }
+  return data;
+}
+
+function showError(target, err) {
+  target.innerHTML = `<div class="error">${esc(err.message || err)}</div>`;
+}
+
+function ensureRole(panel) {
+  const allowed = NEED[panel] || [];
+  if (!allowed.includes(roleEl.value)) {
+    roleEl.value = allowed[0] || roleEl.value;
+  }
+}
+
+function candidateCard(c) {
+  const badges = [
+    c.risk_high ? '<span class="badge danger">高危动作</span>' : '',
+    c.needs_confirmation ? '<span class="badge warn">需人工确认</span>' : '',
+    c.opposed > 0 || c.status === 'disputed' ? '<span class="badge warn">存在相反记录</span>' : '',
+    c.status === 'superseded' ? '<span class="badge">已被取代</span>' : ''
+  ].join('');
+  const evidence = (c.evidence || []).map((item) => `
+    <li><span class="mono">${esc(fmt(item.occurred_at))}</span> ${esc(item.asset_id)} · ${esc(item.result)}<br>${esc(item.text)}</li>
+  `).join('');
+  return `
+    <article class="card">
+      <div class="card-head">
+        <div><strong>${esc(c.action)}</strong>${badges}</div>
+        <div class="score">${Number(c.score).toFixed(3)}</div>
+      </div>
+      <p class="human">${esc(c.human_confidence)}</p>
+      <p class="metrics">匹配 ${pct(c.match_ratio)} · 置信 ${Number(c.confidence).toFixed(2)} · 时效 ${Number(c.recency).toFixed(2)} · 证据 ${Number(c.evidence_strength).toFixed(2)}</p>
+      ${evidence ? `<ul class="evidence">${evidence}</ul>` : '<p class="muted">无证据链</p>'}
+    </article>`;
+}
+
+function renderSearch(data) {
+  const groups = (data.groups || []).filter((group) => group.candidates.length);
+  const notes = (data.notes || []).map((note) => `<div class="note">${esc(note)}</div>`).join('');
+  if (!groups.length) {
+    return `${notes}<p class="muted">没有符合条件的经验。</p>`;
+  }
+  const head = `<p class="muted">时点 ${esc(fmt(data.as_of))}　折叠低分候选 ${data.folded} 条</p>`;
+  return head + groups.map((group) => `
+    <h3 class="tier">${esc(group.tier)}<span class="count">${group.candidates.length} 条</span></h3>
+    ${group.candidates.map(candidateCard).join('')}
+  `).join('') + notes;
+}
+
+function renderAsk(data) {
+  if (!data.hits.length) {
+    return '<p class="muted">该时点上没有可用的经验（可能尚未发生，或已被取代）。</p>';
+  }
+  const head = `<p class="muted">站点 ${esc(data.site)}　问 ${esc(fmt(data.as_of))}</p>`;
+  return head + data.hits.map((hit) => `
+    <article class="card">
+      <div class="card-head">
+        <div><strong>${esc(hit.action)}</strong><span class="badge">${esc(STATUS[hit.status] || hit.status)}</span></div>
+        <div class="score">置信 ${Number(hit.confidence).toFixed(2)}</div>
+      </div>
+      <p class="metrics">有效 ${esc(fmt(hit.valid_from))} → ${hit.valid_to ? esc(fmt(hit.valid_to)) : '至今'}</p>
+      ${hit.opposed ? `<div class="note">另有 ${hit.opposed} 条相反记录</div>` : ''}
+    </article>`).join('');
+}
+
+function renderReport(data) {
+  const exp = data.experiences || {};
+  const out = data.outcomes || {};
+  const review = data.review_open || {};
+  const signals = data.change_signals || {};
+  const reviewTotal = Object.values(review).reduce((a, b) => a + b, 0);
+  const signalTotal = Object.values(signals).reduce((a, b) => a + b, 0);
+  const evidenceTotal = Object.values(out).reduce((a, b) => a + b, 0);
+  const stat = (label, value, hint) => `
+    <div class="stat"><span class="stat-label">${label}</span><strong>${value}</strong>${hint ? `<small>${esc(hint)}</small>` : ''}</div>`;
+  const reviewHint = reviewTotal
+    ? Object.entries(review).filter(([, v]) => v).map(([k, v]) => `${REVIEW[k] || k} ${v}`).join('、')
+    : '无';
+  const signalHint = signalTotal
+    ? Object.entries(signals).filter(([, v]) => v).map(([k, v]) => `${SIGNAL[k] || k} ${v}`).join('、')
+    : '无';
+  return `
+    <p class="muted">站点 ${esc(data.site)}　租户 ${esc(data.tenant)}</p>
+    <div class="stats">
+      ${stat('事件', data.events)}
+      ${stat('经验', data.experience_total, `在效 ${exp.active || 0} / 争议 ${exp.disputed || 0}`)}
+      ${stat('证据', evidenceTotal, `闭环 ${out.resolved || 0} / 未闭环 ${out.unresolved || 0}`)}
+      ${stat('置信度', `${data.confident} / ${data.needs_check}`, '≥0.65 / <0.65')}
+      ${stat('待复核', reviewTotal, reviewHint)}
+      ${stat('变更信号', signalTotal, signalHint)}
+    </div>
+    <p class="muted">经验状态：在效 ${exp.active || 0} / 争议 ${exp.disputed || 0} / 已取代 ${exp.superseded || 0} / 变更失效 ${exp.invalidated || 0} / 已撤回 ${exp.retracted || 0}</p>
+    <p class="footnote">以上均为当前库内实测计数，不推算、不补估算值；不构成效果结论。</p>`;
+}
+
+document.querySelectorAll('.tab').forEach((button) => {
+  button.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach((item) => item.classList.toggle('active', item === button));
+    document.querySelectorAll('.panel').forEach((panel) => {
+      panel.classList.toggle('hidden', panel.id !== `panel-${button.dataset.panel}`);
+    });
+    ensureRole(button.dataset.panel);
+  });
+});
+
+$('search-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const target = $('search-result');
+  target.innerHTML = '<p class="muted">查询中…</p>';
+  try {
+    const data = await request('/api/search', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        tenant: tenantEl.value.trim(),
+        site: siteEl.value.trim(),
+        role: roleEl.value,
+        asset_model: $('s-model').value.trim(),
+        batch: $('s-batch').value.trim(),
+        fault_code: $('s-fault').value.trim(),
+        query: $('s-query').value.trim(),
+        as_of: $('s-asof').value.trim() || null,
+        top_n: Number($('s-topn').value) || 3
+      })
+    });
+    target.innerHTML = renderSearch(data);
+  } catch (err) {
+    showError(target, err);
+  }
+});
+
+$('ask-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const target = $('ask-result');
+  target.innerHTML = '<p class="muted">查询中…</p>';
+  try {
+    const data = await request('/api/ask', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        tenant: tenantEl.value.trim(),
+        site: siteEl.value.trim(),
+        role: roleEl.value,
+        asset_model: $('a-model').value.trim(),
+        batch: $('a-batch').value.trim(),
+        fault_code: $('a-fault').value.trim(),
+        as_of: $('a-asof').value.trim()
+      })
+    });
+    target.innerHTML = renderAsk(data);
+  } catch (err) {
+    showError(target, err);
+  }
+});
+
+$('report-btn').addEventListener('click', async () => {
+  const target = $('report-result');
+  target.innerHTML = '<p class="muted">统计中…</p>';
+  try {
+    const query = new URLSearchParams({
+      tenant: tenantEl.value.trim(),
+      site: siteEl.value.trim(),
+      role: roleEl.value
+    });
+    const data = await request(`/api/report?${query}`);
+    target.innerHTML = renderReport(data);
+  } catch (err) {
+    showError(target, err);
+  }
+});
+
+(async function boot() {
+  try {
+    const perms = await request('/api/permissions');
+    const order = ['engineer', 'expert', 'manager', 'admin'];
+    roleEl.innerHTML = order.filter((role) => role in perms)
+      .map((role) => `<option value="${role}">${role}</option>`).join('');
+    roleEl.value = 'engineer';
+  } catch (err) {
+    // 权限列表拉不到时保留默认选项，具体请求仍会给出错误
+  }
+  try {
+    await request('/api/health');
+    $('health').textContent = '数据库已连接';
+    $('health').className = 'ok';
+  } catch (err) {
+    $('health').textContent = '数据库不可用';
+    $('health').className = 'bad';
+  }
+})();
+</script>
+</body>
+</html>

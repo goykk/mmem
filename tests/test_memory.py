@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 import pytest
 
 from mmem.db import apply_schema, session, wait_for_db
-from mmem.governance.authz import ENGINEER, Principal
+from mmem.governance.authz import ENGINEER, MANAGER, PermissionDenied, Principal
 from mmem.ingest.events import EventInput, append_event, ensure_tenant
 from mmem.memory.temporal import resolve_at
 from mmem.pipeline.align import entity_id_for
@@ -108,10 +108,27 @@ def test_update_appends_evidence_instead_of_new_version(scenario, conn):
     assert evidence == 2, "同条件同动作的第二次处置应作为证据追加，而不是新版本"
 
 
+def _reader_principal() -> Principal:
+    return Principal(tenant_id=TENANT, site_id="S9", actor="pytest", role=ENGINEER)
+
+
+def test_resolve_at_requires_search_permission(scenario, conn):
+    """权限检查在 resolve_at 内部，调用方无法绕过。"""
+    manager = Principal(tenant_id=TENANT, site_id="S9", actor="mgr", role=MANAGER)
+    with pytest.raises(PermissionDenied):
+        resolve_at(
+            conn,
+            principal=manager,
+            context=BASE,
+            as_of=datetime(2025, 6, 2, tzinfo=timezone.utc),
+        )
+    conn.rollback()
+
+
 def test_as_of_before_supersede_returns_old_conclusion(scenario, conn):
     hits = resolve_at(
         conn,
-        tenant_id=TENANT,
+        principal=_reader_principal(),
         context=BASE,
         as_of=datetime(2025, 6, 2, 12, 0, tzinfo=timezone.utc),
     )
@@ -121,7 +138,7 @@ def test_as_of_before_supersede_returns_old_conclusion(scenario, conn):
 def test_as_of_after_supersede_returns_new_conclusion(scenario, conn):
     hits = resolve_at(
         conn,
-        tenant_id=TENANT,
+        principal=_reader_principal(),
         context=BASE,
         as_of=datetime(2025, 7, 1, tzinfo=timezone.utc),
     )
